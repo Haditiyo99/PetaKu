@@ -1,0 +1,18 @@
+# Gradle
+.gradle/
+build/
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+*.ipr
+*.iws
+captures/
+.externalNativeBuild/
+.cxx/
+
+# File lokal per-mesin (berisi path SDK dan API key) — JANGAN di-commit
+local.properties
+
+# OS
+.DS_Store
