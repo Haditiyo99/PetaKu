@@ -1,0 +1,74 @@
+# ==========================================================================
+# Workflow GitHub Actions: membangun APK PetaKu di cloud GitHub.
+#
+# Cara pakai (tanpa Android Studio):
+# 1. Pastikan repository berisi seluruh isi proyek ini.
+# 2. Tambahkan Secret repository bernama MAPS_API_KEY berisi API key Anda
+#    (Settings > Secrets and variables > Actions > New repository secret).
+# 3. Tab Actions > pilih "Build APK PetaKu" > Run workflow.
+# 4. Setelah selesai, unduh APK di bagian Artifacts halaman run.
+#
+# Build juga berjalan otomatis setiap kali ada push ke branch main/master.
+# ==========================================================================
+name: Build APK PetaKu
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch: # tombol "Run workflow" manual di tab Actions
+
+jobs:
+  build-apk:
+    name: Build APK (debug)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout kode
+        uses: actions/checkout@v4
+
+      - name: Siapkan JDK 17 (Temurin) + cache Gradle
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      # local.properties tidak di-commit (berisi API key), jadi dibuat di sini
+      # dari Secret repository. Tanpa secret, build tetap jalan tapi peta kosong.
+      - name: Tulis local.properties dari secret MAPS_API_KEY
+        env:
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+        run: |
+          if [ -z "$MAPS_API_KEY" ]; then
+            echo "PERINGATAN: secret MAPS_API_KEY belum diatur — peta akan tampil kosong."
+            echo "MAPS_API_KEY=" > local.properties
+          else
+            echo "Secret MAPS_API_KEY ditemukan, menulis local.properties."
+            echo "MAPS_API_KEY=$MAPS_API_KEY" > local.properties
+          fi
+
+      # Pengaman: upload lewat website GitHub kadang mengubah line ending
+      # atau menghilangkan bit eksekusi pada gradlew.
+      - name: Normalisasi & beri izin eksekusi gradlew
+        run: |
+          sed -i 's/\r$//' gradlew
+          chmod +x gradlew
+
+      - name: Build APK debug
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Ringkasan build
+        if: success()
+        run: |
+          echo "## APK berhasil dibangun" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          ls -lh app/build/outputs/apk/debug/ >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "Unduh APK di bagian **Artifacts** di bawah halaman ini (file ZIP berisi app-debug.apk)." >> $GITHUB_STEP_SUMMARY
+
+      - name: Unggah APK sebagai artefak
+        uses: actions/upload-artifact@v4
+        with:
+          name: PetaKu-debug-APK
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 30
