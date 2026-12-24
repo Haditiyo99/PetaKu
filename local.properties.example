@@ -1,0 +1,11 @@
+# ==========================================================================
+# CONTOH file local.properties
+#
+# 1. Salin file ini dengan nama "local.properties" di root proyek (sejajar
+#    dengan build.gradle.kts), atau biarkan Android Studio membuatnya otomatis.
+# 2. Ganti ISI_API_KEY_ANDA_DI_SINI dengan API key asli dari Google Cloud Console.
+# 3. Klik "Sync Now" di Android Studio.
+# 4. File ini TIDAK ikut ter-commit ke Git (lihat .gitignore).
+# ==========================================================================
+
+MAPS_API_KEY=ISI_API_KEY_ANDA_DI_SINI
