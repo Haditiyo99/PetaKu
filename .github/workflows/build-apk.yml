@@ -1,74 +1,89 @@
 # ==========================================================================
-# Workflow GitHub Actions: membangun APK PetaKu di cloud GitHub.
+# Build APK PetaKu di cloud GitHub — TANPA Android Studio.
 #
-# Cara pakai (tanpa Android Studio):
-# 1. Pastikan repository berisi seluruh isi proyek ini.
-# 2. Tambahkan Secret repository bernama MAPS_API_KEY berisi API key Anda
-#    (Settings > Secrets and variables > Actions > New repository secret).
-# 3. Tab Actions > pilih "Build APK PetaKu" > Run workflow.
-# 4. Setelah selesai, unduh APK di bagian Artifacts halaman run.
+# Cara pakai (ringkas; panduan lengkap di README.md):
+# 1. Upload seluruh isi proyek ini ke repository GitHub (pastikan file
+#    .github/workflows/build-apk.yml ikut ter-upload — folder berawalan
+#    titik mudah terlewat).
+# 2. (Opsional dulu) Settings > Secrets and variables > Actions >
+#    New repository secret > Name: MAPS_API_KEY, isi API key Google Maps.
+#    Kalau belum diisi, build TETAP SUKSES — hanya peta yang kosong.
+# 3. Tab Actions > pilih workflow "Build APK PetaKu" > Run workflow.
+# 4. Setelah selesai, unduh artifact "PetaKu-debug-APK" dari halaman run.
 #
-# Build juga berjalan otomatis setiap kali ada push ke branch main/master.
+# Setiap push ke branch main/master juga otomatis memicu build baru.
 # ==========================================================================
+
 name: Build APK PetaKu
 
 on:
   push:
     branches: [ main, master ]
-  workflow_dispatch: # tombol "Run workflow" manual di tab Actions
+  workflow_dispatch:   # tombol "Run workflow" manual di tab Actions
 
 jobs:
-  build-apk:
-    name: Build APK (debug)
+  build:
+    name: Build debug APK
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout kode
         uses: actions/checkout@v4
 
-      - name: Siapkan JDK 17 (Temurin) + cache Gradle
+      - name: Siapkan JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
 
-      # local.properties tidak di-commit (berisi API key), jadi dibuat di sini
-      # dari Secret repository. Tanpa secret, build tetap jalan tapi peta kosong.
-      - name: Tulis local.properties dari secret MAPS_API_KEY
+      - name: Siapkan Gradle (cache dependency otomatis)
+        uses: gradle/actions/setup-gradle@v4
+
+      # File yang di-upload lewat web GitHub tidak membawa izin +x,
+      # jadi chmod perlu dijalankan sebelum ./gradlew.
+      - name: Izinkan gradlew dieksekusi
+        run: chmod +x gradlew
+
+      - name: Cek secret MAPS_API_KEY
         env:
           MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
         run: |
           if [ -z "$MAPS_API_KEY" ]; then
-            echo "PERINGATAN: secret MAPS_API_KEY belum diatur — peta akan tampil kosong."
-            echo "MAPS_API_KEY=" > local.properties
+            echo "PERINGATAN: secret MAPS_API_KEY belum diatur."
+            echo "Build tetap berjalan, tetapi peta di APK akan abu-abu kosong"
+            echo "dan pencarian tempat nonaktif."
+            echo "Cara mengisi: Settings > Secrets and variables > Actions >"
+            echo "New repository secret > Name: MAPS_API_KEY"
           else
-            echo "Secret MAPS_API_KEY ditemukan, menulis local.properties."
-            echo "MAPS_API_KEY=$MAPS_API_KEY" > local.properties
+            echo "Secret MAPS_API_KEY sudah diatur (nilainya disembunyikan di log)."
           fi
 
-      # Pengaman: upload lewat website GitHub kadang mengubah line ending
-      # atau menghilangkan bit eksekusi pada gradlew.
-      - name: Normalisasi & beri izin eksekusi gradlew
-        run: |
-          sed -i 's/\r$//' gradlew
-          chmod +x gradlew
-
-      - name: Build APK debug
+      - name: Build APK (assembleDebug)
+        env:
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
         run: ./gradlew assembleDebug --stacktrace
 
-      - name: Ringkasan build
-        if: success()
+      # SHA-1 debug keystore diperlukan bila membatasi API key dengan
+      # "Android apps" restriction di Google Cloud Console. Keystore ini
+      # ikut di-commit, jadi SHA-1-nya SAMA untuk semua build (lihat README).
+      - name: Cetak SHA-1 debug keystore
         run: |
-          echo "## APK berhasil dibangun" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          ls -lh app/build/outputs/apk/debug/ >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "Unduh APK di bagian **Artifacts** di bawah halaman ini (file ZIP berisi app-debug.apk)." >> $GITHUB_STEP_SUMMARY
+          SHA1=$(keytool -list -v \
+            -keystore debug.keystore \
+            -alias androiddebugkey \
+            -storepass android \
+            | grep -m1 'SHA1:' | awk '{print $2}')
+          echo "SHA-1 debug keystore : $SHA1"
+          echo "Package name         : id.petaku.maps"
+          echo ""
+          echo "Gunakan pasangan package + SHA-1 di atas untuk pembatasan"
+          echo "API key di Google Cloud Console > Credentials > API key."
+          echo "SHA1_DEBUG=$SHA1" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Unggah APK sebagai artefak
+      - name: Upload APK sebagai artifact
         uses: actions/upload-artifact@v4
         with:
           name: PetaKu-debug-APK
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
+          if-no-files-found: error
