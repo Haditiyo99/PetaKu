@@ -1,0 +1,7 @@
+<resources>
+    <!--
+        Tema dasar untuk Activity sebelum Compose aktif.
+        Compose menggambar seluruh UI, jadi tema cukup NoActionBar.
+    -->
+    <style name="Theme.PetaKu" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>
